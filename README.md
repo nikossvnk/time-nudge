@@ -42,18 +42,19 @@ platform `android.jar` files from Google's SDK repository into `platforms/` and 
 SHA-256: Android 17 (API 37) to compile against, and Android 14 (API 34) for the resources, the
 newest that Ubuntu's `aapt` can read.
 
-`build.sh` signs with `keystore/timenudge.jks` (gitignored), or with `KEYSTORE=/path/to/key.jks`, and
-stops if the key isn't there. Keep the key: updates signed with the same key install over the old
-version without losing presets and history. To create one the first time:
+`build.sh` signs with `keystore/timenudge.jks` (gitignored), or with `KEYSTORE=/path/to/key.jks`, using
+the password in `KEYSTORE_PASSWORD`, and stops if either is missing. Keep the key: updates signed with
+the same key install over the old version without losing presets and history. To create one the first
+time (keytool asks for the password):
 
 ```sh
-mkdir -p keystore && keytool -genkeypair -keystore keystore/timenudge.jks -storepass timenudge \
-  -keypass timenudge -alias timenudge -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Time Nudge"
+mkdir -p keystore && keytool -genkeypair -keystore keystore/timenudge.jks \
+  -alias timenudge -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Time Nudge"
 ```
 
 GitHub Actions builds `TimeNudge-<version>.apk` on every push (download it from the run's artifacts) and attaches it to
-a release when you push a `v*` tag. It signs with the repository secret `KEYSTORE_BASE64`
-(`base64 -w0 timenudge.jks | gh secret set KEYSTORE_BASE64`).
+a release when you push a `v*` tag. It signs with the repository secrets `KEYSTORE_BASE64`
+(`base64 -w0 timenudge.jks | gh secret set KEYSTORE_BASE64`) and `KEYSTORE_PASSWORD`.
 
 ## Test
 `test/` holds Robolectric tests (Maven + JDK 21) that run each timer scenario in simulated time, once

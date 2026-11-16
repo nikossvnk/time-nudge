@@ -9,6 +9,10 @@ if [ ! -f "$KS" ]; then
   echo "Set KEYSTORE=/path/to/timenudge.jks. A different key can't update the installed app." >&2
   exit 1
 fi
+if [ -z "$KEYSTORE_PASSWORD" ]; then
+  echo "Set KEYSTORE_PASSWORD to the keystore's password." >&2
+  exit 1
+fi
 
 # Downloads platform-$1.zip into platforms/ unless it's there, checks its SHA-256 ($2) and prints
 # the path of its android.jar.
@@ -38,5 +42,5 @@ javac -nowarn -Xlint:-options -source 8 -target 8 -bootclasspath "$JAR" -encodin
 $BT/dx --dex --min-sdk-version=25 --output=build/dex/classes.dex build/obj
 (cd build/dex && aapt add ../unsigned.apk classes.dex >/dev/null)
 zipalign -f 4 build/unsigned.apk build/aligned.apk
-apksigner sign --ks "$KS" --ks-pass pass:timenudge --key-pass pass:timenudge --out build/TimeNudge.apk build/aligned.apk
+apksigner sign --ks "$KS" --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD --out build/TimeNudge.apk build/aligned.apk
 apksigner verify build/TimeNudge.apk && ls -la build/TimeNudge.apk

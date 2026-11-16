@@ -40,6 +40,8 @@ jobs:
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/timenudge.jks"
 
       - name: Build
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: KEYSTORE="$RUNNER_TEMP/timenudge.jks" ./build.sh
 
       # Robolectric runs the tests on Android 7.1 and Android 17; it needs JDK 21 and x86 Linux.
