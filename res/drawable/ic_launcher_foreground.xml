@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The launcher icon's foreground: the countdown ring in its three colours, as time runs out,
+     and the clock hands. 108x108 with the artwork inside the 66dp safe zone. Its alpha alone is
+     the themed (monochrome) icon. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M58.78,30.48 A24,24 0 0,1 76.76,61.62"
+        android:strokeColor="#FFBD20" android:strokeWidth="7.5"
+        android:strokeLineCap="round" />
+    <path android:pathData="M71.97,69.9 A24,24 0 0,1 36.03,69.9"
+        android:strokeColor="#FF5925" android:strokeWidth="7.5"
+        android:strokeLineCap="round" />
+    <path android:pathData="M31.24,61.62 A24,24 0 0,1 49.22,30.48"
+        android:strokeColor="#FF3438" android:strokeWidth="7.5"
+        android:strokeLineCap="round" />
+    <path android:pathData="M54,54 L54,38.5"
+        android:strokeColor="#FFFFFF" android:strokeWidth="6"
+        android:strokeLineCap="round" />
+    <path android:pathData="M54,54 L64.5,61"
+        android:strokeColor="#FFFFFF" android:strokeWidth="6"
+        android:strokeLineCap="round" />
+</vector>

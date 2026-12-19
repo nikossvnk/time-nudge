@@ -1,0 +1,1 @@
+* Modern app icon that fits the launcher's shape on Android 8 and up (no more icon inside an icon), and themed icon support on Android 13 and up.

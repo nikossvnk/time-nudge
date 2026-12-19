@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 8+: the launcher crops the full-bleed background to its own shape (no second
+     background inside it). Android 13+ themed icons use the foreground's alpha as the monochrome
+     glyph. Android 7.1 uses the PNGs in mipmap-*dpi. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_background" />
+    <foreground android:drawable="@drawable/ic_launcher_foreground" />
+    <monochrome android:drawable="@drawable/ic_launcher_foreground" />
+</adaptive-icon>
