@@ -1,8 +1,10 @@
 package io.github.nikossvnk.timenudge;
 
 import android.content.Context;
+import android.content.res.TypedArray;
 import android.graphics.Color;
 import android.graphics.Insets;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.util.TypedValue;
@@ -56,6 +58,15 @@ final class Ui {
         b.setPadding(p, p, p, p);
         b.setStateListAnimator(null);
         return b;
+    }
+
+    /** The theme's ripple for a tappable row, or (borderless) a round one for an icon button. */
+    static Drawable touchFeedback(Context c, boolean borderless) {
+        TypedArray a = c.obtainStyledAttributes(new int[]{borderless
+                ? android.R.attr.selectableItemBackgroundBorderless : android.R.attr.selectableItemBackground});
+        Drawable d = a.getDrawable(0);
+        a.recycle();
+        return d;
     }
 
     /**

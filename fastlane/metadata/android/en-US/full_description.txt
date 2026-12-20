@@ -14,6 +14,12 @@
 <li>If nobody taps Done, the run ends by itself after 30 minutes over.</li>
 </ul>
 
+<p><b>Settings</b></p>
+<ul>
+<li>Turn off the voice, vibration, rising volume or overtime reminders.</li>
+<li>Pick the alarm sound, how long it rings, when a forgotten run ends, and the quick-pick buttons.</li>
+</ul>
+
 <p><b>Your track record</b></p>
 <ul>
 <li>Tap Done when you finish: it logs planned versus actual time and tells you how far off you usually are, e.g. "You usually need about 1.4× the time you plan".</li>

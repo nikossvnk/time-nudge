@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="io.github.nikossvnk.timenudge"
     android:versionCode="10"
-    android:versionName="1.4.2">
+    android:versionName="1.5">
 
     <!-- Runs on Android 7.1 and up, and follows the rules of Android 17 (API 37). -->
     <uses-sdk android:minSdkVersion="25" android:targetSdkVersion="37" />
@@ -48,6 +48,10 @@
             android:exported="false"
             android:launchMode="singleTask"
             android:showOnLockScreen="true" />
+
+        <activity
+            android:name=".SettingsActivity"
+            android:exported="false" />
 
         <service
             android:name=".TimerService"

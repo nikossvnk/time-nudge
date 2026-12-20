@@ -55,10 +55,6 @@ public class TimerService extends Service implements TextToSpeech.OnInitListener
     static final String EXTRA_LABEL = "label";
 
     private static final long MINUTE = 60000L;
-    /** The looping alarm sound stops by itself after this much overtime (voice reminders continue). */
-    private static final long ALARM_MAX_OVERTIME = 2 * MINUTE;
-    /** If nobody taps "Done" by now, the run is closed and logged as unconfirmed. */
-    private static final long AUTO_END_OVERTIME = 30 * MINUTE;
     private static final int NOTIFICATION_ID = 1;
     private static final String CHANNEL_ID = "timer";
 
@@ -72,6 +68,8 @@ public class TimerService extends Service implements TextToSpeech.OnInitListener
     static volatile Store.Run lastRun;
 
     private final Handler handler = new Handler();
+    /** The settings, read when a run starts (or is restored), so changes apply from the next run. */
+    private Prefs prefs = new Prefs();
     private TextToSpeech tts;
     private boolean ttsReady;
     /** Said once the voice is ready, if something had to be said before then. */
@@ -219,6 +217,7 @@ public class TimerService extends Service implements TextToSpeech.OnInitListener
     private void begin(long ms, String newLabel) {
         // End the old run without stopping the service, which would take the new run down with it.
         if (running) endRun(false, false);
+        prefs = Prefs.load(this);
         long now = SystemClock.elapsedRealtime();
         startElapsed = now;
         endElapsed = now + ms;
@@ -233,7 +232,7 @@ public class TimerService extends Service implements TextToSpeech.OnInitListener
         lastRun = null;
         running = true;
 
-        savedAlarmVolume = audio.getStreamVolume(AudioManager.STREAM_ALARM);
+        savedAlarmVolume = prefs.louder ? audio.getStreamVolume(AudioManager.STREAM_ALARM) : -1;
         setLoudness(0.6f);
         resume();
         speak("Timer started. " + minutesPhrase(ms) + ".");
@@ -243,6 +242,7 @@ public class TimerService extends Service implements TextToSpeech.OnInitListener
     private void restore() {
         JSONObject a = Store.activeTimer(this);
         if (a == null) return;
+        prefs = Prefs.load(this);
         startElapsed = a.optLong("startElapsed");
         endElapsed = a.optLong("endElapsed");
         savedAlarmVolume = a.optInt("savedAlarmVolume", -1);
@@ -263,13 +263,13 @@ public class TimerService extends Service implements TextToSpeech.OnInitListener
         lastRun = null;
         running = true;
         resume();
-        if (finalFired) handler.post(resumeAlarm);  // startAlarm() checks it's still within 2 minutes
+        if (finalFired) handler.post(resumeAlarm);  // startAlarm() checks it's still in its time
     }
 
     /** Starts (or restarts) everything that keeps a run going: wake lock, notification, ticks. */
     private void resume() {
         long left = Math.max(0, endElapsed - SystemClock.elapsedRealtime());
-        if (!wakeLock.isHeld()) wakeLock.acquire(left + AUTO_END_OVERTIME + MINUTE);
+        if (!wakeLock.isHeld()) wakeLock.acquire(left + autoEndOvertime() + MINUTE);
         goForeground();
         saveState();
         handler.removeCallbacks(tick);
@@ -323,9 +323,20 @@ public class TimerService extends Service implements TextToSpeech.OnInitListener
     long nextEventElapsed() {
         if (nextCheckpoint < checkpoints.size()) return endElapsed - checkpoints.get(nextCheckpoint);
         if (!finalFired) return endElapsed;
+        if (!prefs.overtimeVoice) return endElapsed + autoEndOvertime();
         long m = lastOverMinute + 1;
         while (overtimeMark(m) <= lastOverMinute) m++;
-        return endElapsed + Math.min(m * MINUTE, AUTO_END_OVERTIME);
+        return endElapsed + Math.min(m * MINUTE, autoEndOvertime());
+    }
+
+    /** The looping alarm sound stops by itself after this much overtime (voice reminders continue). */
+    private long alarmMaxOvertime() {
+        return prefs.alarmMinutes * MINUTE;
+    }
+
+    /** If nobody taps "Done" by now, the run is closed and logged as unconfirmed. */
+    private long autoEndOvertime() {
+        return prefs.autoEndMinutes * MINUTE;
     }
 
     private AlarmManager alarmManager() {
@@ -372,18 +383,18 @@ public class TimerService extends Service implements TextToSpeech.OnInitListener
         if (remaining <= 0) {
             long over = -remaining;
             long overMinute = over / MINUTE;
-            if (over >= AUTO_END_OVERTIME) {
+            if (over >= autoEndOvertime()) {
                 finish(true, false);
                 return;
             }
-            if (alarmRinging && over >= ALARM_MAX_OVERTIME) stopAlarm();
+            if (alarmRinging && over >= alarmMaxOvertime()) stopAlarm();
             long mark = overtimeMark(overMinute);
-            if (mark >= 1 && mark > lastOverMinute) {
+            if (prefs.overtimeVoice && mark >= 1 && mark > lastOverMinute) {
                 lastOverMinute = mark;
                 stopAlarm();
                 handler.removeCallbacks(resumeAlarm);
                 alert(3, (mark == 1 ? "One minute" : mark + " minutes") + " over. Time to stop.");
-                if (over < ALARM_MAX_OVERTIME) handler.postDelayed(resumeAlarm, 4500);
+                if (over < alarmMaxOvertime()) handler.postDelayed(resumeAlarm, 4500);
                 saveState();
             }
         }
@@ -443,7 +454,7 @@ public class TimerService extends Service implements TextToSpeech.OnInitListener
 
     // --- sound -------------------------------------------------------------------------------
 
-    /** Beeps (more when more urgent), a buzz, then the spoken message. */
+    /** Beeps (more when more urgent), a buzz, then the spoken message (each unless turned off). */
     private void alert(int urgency, final String text) {
         try {
             if (tone == null) tone = new ToneGenerator(AudioManager.STREAM_ALARM, 100);
@@ -460,7 +471,7 @@ public class TimerService extends Service implements TextToSpeech.OnInitListener
         } catch (RuntimeException ignored) {
             // ToneGenerator can fail on some devices; voice still works.
         }
-        if (vibrator != null && vibrator.hasVibrator()) {
+        if (prefs.vibrate && vibrator != null && vibrator.hasVibrator()) {
             long[] pattern = urgency >= 3 ? new long[]{0, 400, 150, 400, 150, 400}
                     : urgency == 2 ? new long[]{0, 300, 150, 300} : new long[]{0, 300};
             if (Build.VERSION.SDK_INT >= 26) {
@@ -479,6 +490,7 @@ public class TimerService extends Service implements TextToSpeech.OnInitListener
     }
 
     private void speak(String text) {
+        if (!prefs.voice) return;
         if (!ttsReady) {
             pendingSpeech = text;
             return;
@@ -496,8 +508,12 @@ public class TimerService extends Service implements TextToSpeech.OnInitListener
         return new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(contentType).build();
     }
 
-    /** Sets the alarm stream to a fraction of its maximum (never quieter than the user had it). */
+    /**
+     * Sets the alarm stream to a fraction of its maximum (never quieter than the user had it).
+     * With "Get louder" off it leaves the volume as the user has it.
+     */
     private void setLoudness(float fraction) {
+        if (!prefs.louder) return;
         int max = audio.getStreamMaxVolume(AudioManager.STREAM_ALARM);
         int v = Math.max(1, Math.round(max * fraction));
         if (savedAlarmVolume > v && fraction < 1f) v = savedAlarmVolume;
@@ -505,28 +521,41 @@ public class TimerService extends Service implements TextToSpeech.OnInitListener
     }
 
     private void startAlarm() {
-        if (!running || silenced || alarmRinging) return;
-        if (SystemClock.elapsedRealtime() - endElapsed >= ALARM_MAX_OVERTIME) return;
+        if (!running || silenced || alarmRinging || Prefs.NO_SOUND.equals(prefs.alarmSound)) return;
+        if (SystemClock.elapsedRealtime() - endElapsed >= alarmMaxOvertime()) return;
+        // The chosen sound, else the phone's alarm sound (the chosen one may have been deleted).
+        Uri fallback = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
+        if (fallback == null) fallback = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
+        Uri[] uris = prefs.alarmSound != null ? new Uri[]{Uri.parse(prefs.alarmSound), fallback} : new Uri[]{fallback};
+        for (Uri uri : uris) {
+            if (playLooping(uri)) {
+                alarmRinging = true;
+                return;
+            }
+        }
+        // Fall back to a long harsh tone if no alarm sound is available.
         try {
-            Uri uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
-            if (uri == null) uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
+            if (tone == null) tone = new ToneGenerator(AudioManager.STREAM_ALARM, 100);
+            tone.startTone(ToneGenerator.TONE_CDMA_EMERGENCY_RINGBACK, 20000);
+            alarmRinging = true;
+        } catch (RuntimeException ignored) {
+        }
+    }
+
+    private boolean playLooping(Uri uri) {
+        if (uri == null) return false;
+        try {
             alarm = new MediaPlayer();
             alarm.setAudioAttributes(alarmAudio(AudioAttributes.CONTENT_TYPE_SONIFICATION));
             alarm.setDataSource(this, uri);
             alarm.setLooping(true);
             alarm.prepare();
             alarm.start();
-            alarmRinging = true;
+            return true;
         } catch (Exception e) {
             if (alarm != null) alarm.release();
             alarm = null;
-            // Fall back to a long harsh tone if no alarm sound is available.
-            try {
-                if (tone == null) tone = new ToneGenerator(AudioManager.STREAM_ALARM, 100);
-                tone.startTone(ToneGenerator.TONE_CDMA_EMERGENCY_RINGBACK, 20000);
-                alarmRinging = true;
-            } catch (RuntimeException ignored) {
-            }
+            return false;
         }
     }
 

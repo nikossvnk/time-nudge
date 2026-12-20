@@ -29,6 +29,7 @@ import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -42,9 +43,9 @@ import java.util.Locale;
 
 /** Home screen: enter minutes, pick a preset, or pick an end time. Shows the track record. */
 public class MainActivity extends Activity {
-    private static final int[] QUICK = {5, 10, 15, 20, 30};
-
     private EditText minutesField;
+    /** The quick-pick buttons, rebuilt on resume in case they were changed in the settings. */
+    private LinearLayout quick;
     private Button runningBanner;
     private LinearLayout presetList;
     private LinearLayout historyList;
@@ -88,8 +89,25 @@ public class MainActivity extends Activity {
             }
         });
 
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        col.addView(top, fullWidth(LinearLayout.LayoutParams.WRAP_CONTENT, 8));
         TextView title = Ui.text(this, "How long do you have?", 26, Ui.TEXT);
-        col.addView(title, fullWidth(LinearLayout.LayoutParams.WRAP_CONTENT, 8));
+        top.addView(title, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        ImageView gear = new ImageView(this);
+        gear.setImageResource(settingsIcon());
+        gear.setColorFilter(Ui.MUTED);
+        gear.setContentDescription("Settings");
+        gear.setScaleType(ImageView.ScaleType.CENTER);
+        gear.setBackground(Ui.touchFeedback(this, true));
+        top.addView(gear, new LinearLayout.LayoutParams(Ui.dp(this, 48), Ui.dp(this, 48)));
+        gear.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startActivity(new Intent(MainActivity.this, SettingsActivity.class));
+            }
+        });
 
         LinearLayout entry = new LinearLayout(this);
         entry.setOrientation(LinearLayout.HORIZONTAL);
@@ -107,23 +125,9 @@ public class MainActivity extends Activity {
         entry.addView(minutesField, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         entry.addView(Ui.text(this, "min", 28, Ui.MUTED));
 
-        LinearLayout quick = new LinearLayout(this);
+        quick = new LinearLayout(this);
         quick.setOrientation(LinearLayout.HORIZONTAL);
         col.addView(quick, fullWidth(56, 8));
-        for (int i = 0; i < QUICK.length; i++) {
-            final int m = QUICK[i];
-            Button b = Ui.button(this, String.valueOf(m), Ui.CARD, 20);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f);
-            if (i > 0) lp.leftMargin = Ui.dp(this, 8);
-            quick.addView(b, lp);
-            b.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    minutesField.setText(String.valueOf(m));
-                    minutesField.setSelection(minutesField.length());
-                }
-            });
-        }
 
         Button start = Ui.button(this, "Start", Ui.ACCENT, 28);
         col.addView(start, fullWidth(80, 16));
@@ -212,6 +216,7 @@ public class MainActivity extends Activity {
         // A saved timer that isn't running means Android killed the app: bring the timer back.
         if (!TimerService.running && saved) TimerService.send(this, TimerService.ACTION_WAKE);
         runningBanner.setVisibility(TimerService.running || saved ? View.VISIBLE : View.GONE);
+        renderQuick();
         renderPresets();
         renderHistory();
     }
@@ -220,6 +225,34 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         handler.removeCallbacks(hideUndo);
         super.onDestroy();
+    }
+
+    /**
+     * The gear in res/drawable/ic_settings.xml. Looked up by name rather than through R, which the
+     * tests (compiled without aapt) don't have; they get the stock one.
+     */
+    private int settingsIcon() {
+        int id = getResources().getIdentifier("ic_settings", "drawable", getPackageName());
+        return id != 0 ? id : android.R.drawable.ic_menu_preferences;
+    }
+
+    private void renderQuick() {
+        quick.removeAllViews();
+        int[] minutes = Prefs.load(this).quick;
+        for (int i = 0; i < minutes.length; i++) {
+            final int m = minutes[i];
+            Button b = Ui.button(this, String.valueOf(m), Ui.CARD, 20);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f);
+            if (i > 0) lp.leftMargin = Ui.dp(this, 8);
+            quick.addView(b, lp);
+            b.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    minutesField.setText(String.valueOf(m));
+                    minutesField.setSelection(minutesField.length());
+                }
+            });
+        }
     }
 
     private LinearLayout.LayoutParams fullWidth(int heightDp, int topMarginDp) {

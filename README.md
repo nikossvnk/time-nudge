@@ -28,6 +28,9 @@ and later; it was built for an old phone that stays at home.
 - Presets show how long they usually take you (median of the last 10 runs, after 3). Long-press
   one to switch it to that time; swipe one left to delete it (Undo shows for 8 seconds).
 - History shows the last 5 runs by day; **Show all** lists everything kept (the last 100).
+- **Settings** (the gear on the home screen) can turn off the voice, vibration, rising volume or
+  overtime reminders, and change the alarm sound, how long it rings (1–10 min), when an unattended
+  run ends (10–120 min over) and the quick-pick buttons. The numbers above are the defaults.
 
 ## Build
 No Gradle needed. On Ubuntu (24.04 or 26.04):

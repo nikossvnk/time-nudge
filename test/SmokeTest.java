@@ -651,6 +651,199 @@ public class SmokeTest {
         }
     }
 
+    // --- settings ------------------------------------------------------------------------------
+
+    private static Prefs prefs() {
+        return Prefs.load(RuntimeEnvironment.getApplication());
+    }
+
+    private static long[] lastVibration() {
+        org.robolectric.shadows.ShadowVibrator sh = Shadow.extract(
+                RuntimeEnvironment.getApplication().getSystemService(android.content.Context.VIBRATOR_SERVICE));
+        return sh.getPattern();
+    }
+
+    @Test
+    public void withVoiceVibrationAndRisingVolumeOffTheTimerOnlyBeeps() throws Exception {
+        Prefs p = prefs();
+        p.voice = false;
+        p.vibrate = false;
+        p.louder = false;
+        p.save(RuntimeEnvironment.getApplication());
+        audio().setStreamVolume(android.media.AudioManager.STREAM_ALARM, 2, 0);
+
+        TimerService svc = newService();
+        startTimer(svc, 5 * 60000L, "");
+        for (int s = 0; s < 5 * 60 + 70; s += 10) {
+            advance(10000);
+            assertNull("nothing spoken at " + s + "s", spoken(svc));
+            assertEquals("volume left alone at " + s + "s", 2, audio().getStreamVolume(android.media.AudioManager.STREAM_ALARM));
+        }
+        assertNull("no vibration", lastVibration());
+        assertTrue("the alarm still rings", TimerService.alarmRinging);
+        svc.onStartCommand(new Intent(TimerService.ACTION_DONE), 0, 2);
+        assertEquals(2, audio().getStreamVolume(android.media.AudioManager.STREAM_ALARM));
+    }
+
+    @Test
+    public void byDefaultAnnouncementsVibrate() throws Exception {
+        TimerService svc = newService();
+        startTimer(svc, 5 * 60000L, "");
+        advance(3 * 60000L + 2000);
+        assertNotNull(lastVibration());
+    }
+
+    @Test
+    public void overtimeRemindersOffAndCustomAlarmLengthAndAutoEnd() throws Exception {
+        if (android.os.Build.VERSION.SDK_INT >= 31) org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(true);
+        Prefs p = prefs();
+        p.overtimeVoice = false;
+        p.alarmMinutes = 5;
+        p.autoEndMinutes = 10;
+        p.save(RuntimeEnvironment.getApplication());
+
+        java.util.List<String> timeline = speechTimeline(2 * 60000L, 30 * 60000L);
+        System.out.println("NO OVERTIME VOICE: " + timeline);
+        assertEquals("2 Time's up!", timeline.get(timeline.size() - 1));
+        // Auto-ended at 10 minutes over instead of 30.
+        assertFalse(TimerService.running);
+        assertFalse(TimerService.lastRun.confirmed);
+        assertEquals(12 * 60000L, TimerService.lastRun.actualMs, 1000);
+
+        TimerService svc = newService();
+        startTimer(svc, 2 * 60000L, "");
+        advance(2 * 60000L + 10000);
+        // With no reminders to wake it for, the backup alarm is for the auto-end.
+        assertEquals(TimerService.endElapsed + 10 * 60000L, alarms().getNextScheduledAlarm().getTriggerAtMs());
+        advance(4 * 60000L + 20000);  // 4:30 over
+        assertTrue("rings for 5 minutes", TimerService.alarmRinging);
+        advance(60000L);  // 5:30 over
+        assertFalse(TimerService.alarmRinging);
+        assertTrue(TimerService.running);
+    }
+
+    @Test
+    public void noAlarmSoundMeansTimesUpWithoutRinging() throws Exception {
+        Prefs p = prefs();
+        p.alarmSound = Prefs.NO_SOUND;
+        p.save(RuntimeEnvironment.getApplication());
+        TimerService svc = newService();
+        startTimer(svc, 60000L, "");
+        advance(60000L + 5000);
+        assertEquals("Time's up!", spoken(svc));
+        assertFalse(TimerService.alarmRinging);
+        advance(61000L);
+        assertEquals("One minute over. Time to stop.", spoken(svc));
+        advance(5000);
+        assertFalse(TimerService.alarmRinging);
+    }
+
+    private static android.view.View findDescribed(android.view.View v, String description) {
+        if (description.contentEquals(v.getContentDescription() == null ? "" : v.getContentDescription())) return v;
+        if (v instanceof android.view.ViewGroup) {
+            android.view.ViewGroup g = (android.view.ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                android.view.View found = findDescribed(g.getChildAt(i), description);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static android.widget.EditText findField(android.view.View v) {
+        if (v instanceof android.widget.EditText) return (android.widget.EditText) v;
+        if (v instanceof android.view.ViewGroup) {
+            android.view.ViewGroup g = (android.view.ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                android.widget.EditText found = findField(g.getChildAt(i));
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    /** The settings row a title belongs to (title → its text column → the row). */
+    private static android.view.View settingsRow(android.view.View root, String title) {
+        return (android.view.View) find(root, title).getParent().getParent();
+    }
+
+    @Test
+    public void theGearOpensSettings() {
+        ActivityController<MainActivity> main = Robolectric.buildActivity(MainActivity.class).setup();
+        findDescribed(main.get().getWindow().getDecorView(), "Settings").performClick();
+        org.robolectric.shadows.ShadowActivity sh = Shadow.extract(main.get());
+        assertEquals(SettingsActivity.class.getName(), sh.getNextStartedActivity().getComponent().getClassName());
+    }
+
+    @Test
+    public void settingsPageSavesWhatYouChange() {
+        ActivityController<SettingsActivity> settings = Robolectric.buildActivity(SettingsActivity.class).setup();
+        android.view.View root = settings.get().getWindow().getDecorView();
+        System.out.println("SETTINGS: " + allText(root));
+
+        settingsRow(root, "Spoken announcements").performClick();
+        assertFalse(prefs().voice);
+        assertTrue(prefs().vibrate);
+        settingsRow(root, "Spoken announcements").performClick();
+        assertTrue(prefs().voice);
+
+        assertTrue(allText(root).contains("Alarm rings for | Then it stops by itself. | 2 min"));
+        settingsRow(root, "Alarm rings for").performClick();
+        android.app.AlertDialog dialog = (android.app.AlertDialog) org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+        android.widget.ListView list = dialog.getListView();
+        assertEquals(Prefs.ALARM_MINUTES.length, list.getCount());
+        assertEquals("the current value is checked", 1, list.getCheckedItemPosition());
+        list.performItemClick(list.getChildAt(3), 3, 3);  // 5 min
+        assertEquals(5, prefs().alarmMinutes);
+        assertFalse(dialog.isShowing());
+        root = settings.get().getWindow().getDecorView();
+        assertTrue(allText(root).contains("Alarm rings for | Then it stops by itself. | 5 min"));
+
+        settingsRow(root, "End the run after").performClick();
+        list = ((android.app.AlertDialog) org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()).getListView();
+        list.performItemClick(list.getChildAt(0), 0, 0);  // 10 min
+        assertEquals(10, prefs().autoEndMinutes);
+    }
+
+    @Test
+    public void quickPickButtonsCanBeChangedButOnlyToValidMinutes() {
+        ActivityController<SettingsActivity> settings = Robolectric.buildActivity(SettingsActivity.class).setup();
+        android.view.View root = settings.get().getWindow().getDecorView();
+        assertTrue(allText(root).contains("5 · 10 · 15 · 20 · 30"));
+        settingsRow(root, "Quick-pick buttons").performClick();
+        android.app.AlertDialog dialog = (android.app.AlertDialog) org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+        android.widget.EditText field = findField(dialog.getWindow().getDecorView());
+        assertEquals("5, 10, 15, 20, 30", field.getText().toString());
+
+        String[] wrong = {"", "0", "601", "abc", "1, 2, 3, 4, 5, 6", "5,,x"};
+        for (String w : wrong) {
+            field.setText(w);
+            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+            assertTrue("\"" + w + "\" keeps the dialog open", dialog.isShowing());
+            assertNotNull(field.getError());
+            assertArrayEquals(Prefs.DEFAULT_QUICK, prefs().quick);
+        }
+
+        field.setText(" 3, 7 45 ");
+        dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+        assertFalse(dialog.isShowing());
+        assertArrayEquals(new int[]{3, 7, 45}, prefs().quick);
+        assertTrue(allText(settings.get().getWindow().getDecorView()).contains("3 · 7 · 45"));
+
+        ActivityController<MainActivity> main = Robolectric.buildActivity(MainActivity.class).setup();
+        android.view.View home = main.get().getWindow().getDecorView();
+        assertTrue(allText(home).contains("min | 3 | 7 | 45 | Start"));
+        find(home, "45").performClick();
+        android.widget.EditText minutes = findField(home);
+        assertEquals("45", minutes.getText().toString());
+
+        // "Default" puts the original buttons back in the field.
+        settingsRow(settings.get().getWindow().getDecorView(), "Quick-pick buttons").performClick();
+        dialog = (android.app.AlertDialog) org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+        dialog.getButton(android.app.AlertDialog.BUTTON_NEUTRAL).performClick();
+        assertEquals("5, 10, 15, 20, 30", findField(dialog.getWindow().getDecorView()).getText().toString());
+    }
+
     @Test
     public void runsOnTheAndroidVersionsItClaims() {
         // Guards the two-version setup: the class runs once on 7.1 (API 25) and once on Android 17.
