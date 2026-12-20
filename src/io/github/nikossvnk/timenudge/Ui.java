@@ -20,7 +20,7 @@ final class Ui {
     static final int MUTED = Color.rgb(160, 160, 160);
     static final int GREEN = Color.rgb(67, 160, 71);
     static final int ACCENT = Color.rgb(255, 97, 40);  // the logo's orange, #FF6128 (also colorAccent in styles.xml)
-    // The icon ring's gradient, yellow to orange to red (assets/icon.svg).
+    // The icon ring's segments, yellow to orange to red (assets/icon.svg).
     static final int RING_YELLOW = Color.rgb(255, 189, 32);
     static final int RING_ORANGE = Color.rgb(255, 89, 37);
     static final int RING_RED = Color.rgb(255, 52, 56);

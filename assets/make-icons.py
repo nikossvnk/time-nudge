@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """Regenerates the app's bitmap icons from assets/: python3 assets/make-icons.py (needs Pillow).
 
-- res/mipmap-*/ic_launcher.png: the launcher icon, scaled down from assets/icon.png.
-- res/drawable-*/ic_notification.png: the status-bar icon, the ring and clock hands of icon.svg drawn
-  white on transparent (Android only uses its alpha). Strokes are a bit heavier than the launcher
-  icon's so they stay readable at 24 px.
+- res/mipmap-*/ic_launcher.png: the launcher icon for Android 7.1, scaled down from assets/icon.png
+  (render it from icon.svg first: magick -background none assets/icon.svg assets/icon.png). Android 8+
+  uses the adaptive icon, res/mipmap-anydpi-v26/ic_launcher.xml, which draws the same artwork.
+- res/drawable-*/ic_notification.png: the status-bar icon, the three ring segments and clock hands of
+  icon.svg drawn white on transparent (Android only uses its alpha). Strokes are a bit heavier than
+  the launcher icon's so they stay readable at 24 px.
 - fastlane/.../icon.png and featureGraphic.png: the store icon and header image.
 """
+import math
 import os
 
 from PIL import Image, ImageDraw
@@ -29,7 +32,7 @@ def launcher_icons():
 
 
 def notification_icon(px):
-    """The ring (with its gap near the top, as in icon.svg) and the clock hands, in a 24 dp square."""
+    """The ring's three segments (as in icon.svg) and the clock hands, in a 24 dp square."""
     ss = 16  # supersampling, for smooth edges after scaling down
     n = px * ss
     u = n / 24.0  # one dp
@@ -40,12 +43,19 @@ def notification_icon(px):
     ring = 2.4 * u  # stroke width
     outer = 10.5 * u  # outer radius: 1.5 dp of padding
     box = [c - outer, c - outer, c + outer, c + outer]
-    # icon.svg: the dash starts at -88° and the gap is the last 10.8° before it.
-    d.arc(box, start=-88, end=-88 + 360 - 10.8, fill=white, width=round(ring))
-    # Hands, scaled from icon.svg (centre 256, ring radius 155): 12 o'clock to centre to about 4 o'clock.
     r_mid = outer - ring / 2
-    k = r_mid / 155.0
-    hands = [(c, c - (256 - 181.6) * k), (c, c), (c + (302.5 - 256) * k, c + (285.45 - 256) * k)]
+    # icon.svg: segments of 120° with round caps and gaps centred on 12, 4 and 8 o'clock. Its caps
+    # end 23° apart; here 30°, so the gaps stay visible at 24 px.
+    gap = 30
+    for top in (0, 120, 240):  # clockwise from 12 o'clock; PIL's angles start at 3 o'clock
+        a0, a1 = top - 90 + gap / 2, top + 120 - 90 - gap / 2
+        d.arc(box, start=a0, end=a1, fill=white, width=round(ring))
+        for a in (a0, a1):
+            x, y = c + r_mid * math.cos(math.radians(a)), c + r_mid * math.sin(math.radians(a))
+            d.ellipse([x - ring / 2, y - ring / 2, x + ring / 2, y + ring / 2], fill=white)
+    # Hands, scaled from icon.svg (centre 54, ring radius 24): 12 o'clock to centre to about 4 o'clock.
+    k = r_mid / 24.0
+    hands = [(c, c - (54 - 38.5) * k), (c, c), (c + (64.5 - 54) * k, c + (61 - 54) * k)]
     w = 2.2 * u
     d.line(hands, fill=white, width=round(w), joint="curve")
     for x, y in (hands[0], hands[2]):
