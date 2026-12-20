@@ -30,6 +30,8 @@ public class TimerActivity extends Activity {
     private Button outButton, silenceButton, cancelButton;
     private boolean showingSummary;
     private long openedAt;
+    /** The look the screen was built with (Ui.look). */
+    private int look;
 
     private final Runnable refresh = new Runnable() {
         @Override
@@ -41,6 +43,7 @@ public class TimerActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle state) {
+        look = Ui.apply(this);
         super.onCreate(state);
         openedAt = SystemClock.elapsedRealtime();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -128,11 +131,16 @@ public class TimerActivity extends Activity {
 
         Ui.keepClearOfSystemBars(root);
         setContentView(root);
+        Ui.paintBars(this);
     }
 
     @Override
     protected void onResume() {
         super.onResume();
+        if (Ui.look(this) != look) {
+            recreate();
+            return;
+        }
         if (!TimerService.running && Store.activeTimer(this) != null) {
             TimerService.send(this, TimerService.ACTION_WAKE);
         }
@@ -198,14 +206,14 @@ public class TimerActivity extends Activity {
             root.setBackgroundColor(Ui.BG);
             wedge.set(remaining / (float) total, color, false, false);
             clock.setText(Ui.clock(remaining, true));
-            clock.setTextColor(color);
+            clock.setTextColor(Ui.statusText(color));
             status.setText(remaining <= 60000 ? "Finish up" : "left");
         } else {
             boolean flash = ((-remaining) / 500) % 2 == 0;
             root.setBackgroundColor(flash ? Ui.blend(Ui.BG, Ui.RED, 0.45f) : Ui.BG);
             wedge.set(0f, Ui.RED, true, flash);
             clock.setText("+" + Ui.clock(-remaining, false));
-            clock.setTextColor(Ui.RED);
+            clock.setTextColor(Ui.statusText(Ui.RED));
             status.setText("Over time. Wrap it up!");
         }
         outButton.setText("Done ✓");
@@ -226,7 +234,7 @@ public class TimerActivity extends Activity {
         labelView.setText(run.label.isEmpty() ? "Done" : run.label);
         leaveBy.setText("Planned " + Ui.clock(run.plannedMs, false) + ", took " + Ui.clock(run.actualMs, false));
         clock.setText(Ui.signed(over));
-        clock.setTextColor(color);
+        clock.setTextColor(Ui.statusText(color));
         status.setText(over <= 0 ? "On time. Nice!" : (run.confirmed ? "over your plan" : "over (auto-ended, nobody tapped Done)"));
         outButton.setText("Done");
         silenceButton.setVisibility(View.INVISIBLE);

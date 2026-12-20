@@ -18,6 +18,7 @@
 <ul>
 <li>Turn off the voice, vibration, rising volume or overtime reminders.</li>
 <li>Pick the alarm sound, how long it rings, when a forgotten run ends, and the quick-pick buttons.</li>
+<li>Light or dark theme, following your phone's by default, with Material You colors on Android 12 and up.</li>
 </ul>
 
 <p><b>Your track record</b></p>

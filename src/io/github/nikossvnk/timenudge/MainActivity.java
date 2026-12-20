@@ -58,6 +58,8 @@ public class MainActivity extends Activity {
     /** The last swiped-away preset and where it was, while its Undo bar shows. */
     private Store.Preset deletedPreset;
     private int deletedIndex;
+    /** The look the screen was built with (Ui.look). */
+    private int look;
     private final Handler handler = new Handler();
     private final Runnable hideUndo = new Runnable() {
         @Override
@@ -69,6 +71,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle state) {
+        look = Ui.apply(this);
         super.onCreate(state);
         int pad = Ui.dp(this, 20);
 
@@ -120,7 +123,7 @@ public class MainActivity extends Activity {
         minutesField.setTextSize(56);
         minutesField.setTextColor(Ui.TEXT);
         minutesField.setHint("10");
-        minutesField.setHintTextColor(Color.rgb(90, 90, 90));
+        minutesField.setHintTextColor(Ui.blend(Ui.BG, Ui.TEXT, 0.3f));
         minutesField.setGravity(Gravity.CENTER);
         entry.addView(minutesField, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         entry.addView(Ui.text(this, "min", 28, Ui.MUTED));
@@ -195,6 +198,7 @@ public class MainActivity extends Activity {
 
         Ui.keepClearOfSystemBars(scroll);
         setContentView(scroll);
+        Ui.paintBars(this);
         askForNotifications();
     }
 
@@ -212,6 +216,11 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        // The appearance changed in Settings: build the screen again in the new colors.
+        if (Ui.look(this) != look) {
+            recreate();
+            return;
+        }
         boolean saved = Store.activeTimer(this) != null;
         // A saved timer that isn't running means Android killed the app: bring the timer back.
         if (!TimerService.running && saved) TimerService.send(this, TimerService.ACTION_WAKE);
@@ -353,7 +362,7 @@ public class MainActivity extends Activity {
                 int from = text.length();
                 text.append("\nusually ").append(String.valueOf(typical)).append(" min");
                 text.setSpan(new RelativeSizeSpan(0.7f), from, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                text.setSpan(new ForegroundColorSpan(typical > p.minutes ? Ui.AMBER : Ui.MUTED), from,
+                text.setSpan(new ForegroundColorSpan(typical > p.minutes ? Ui.statusText(Ui.AMBER) : Ui.MUTED), from,
                         text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
             Button b = Ui.button(this, "", Ui.CARD, 20);
@@ -575,7 +584,7 @@ public class MainActivity extends Activity {
                     + "\nplanned " + Ui.clock(r.plannedMs, false), 15, Ui.MUTED);
             line.addView(left, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
             int color = over <= 0 ? Ui.GREEN : (over < 3 * 60000 ? Ui.AMBER : Ui.RED);
-            TextView right = Ui.text(this, Ui.signed(over) + (r.confirmed ? "" : "?"), 20, color);
+            TextView right = Ui.text(this, Ui.signed(over) + (r.confirmed ? "" : "?"), 20, Ui.statusText(color));
             right.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
             line.addView(right);
             historyList.addView(line);

@@ -844,6 +844,111 @@ public class SmokeTest {
         assertEquals("5, 10, 15, 20, 30", findField(dialog.getWindow().getDecorView()).getText().toString());
     }
 
+    /** The background a screen is drawn on (its root view's color). */
+    private static int background(android.app.Activity a) {
+        android.view.ViewGroup content = a.findViewById(android.R.id.content);
+        return ((android.graphics.drawable.ColorDrawable) content.getChildAt(0).getBackground()).getColor();
+    }
+
+    private static boolean isLight(int color) {
+        return android.graphics.Color.red(color) + android.graphics.Color.green(color) + android.graphics.Color.blue(color) > 3 * 128;
+    }
+
+    /** WCAG contrast ratio between two opaque colors. */
+    private static double contrast(int a, int b) {
+        double la = luminance(a), lb = luminance(b);
+        return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+    }
+
+    private static double luminance(int c) {
+        double[] ch = {android.graphics.Color.red(c), android.graphics.Color.green(c), android.graphics.Color.blue(c)};
+        for (int i = 0; i < 3; i++) {
+            double v = ch[i] / 255;
+            ch[i] = v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+        }
+        return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+    }
+
+    @Test
+    public void followsThePhonesDarkThemeUntilLightOrDarkIsPicked() {
+        Prefs p = prefs();
+        p.dynamicColors = false;  // the app's own palette, the same on every version
+        p.save(RuntimeEnvironment.application);
+
+        RuntimeEnvironment.setQualifiers("+notnight");
+        MainActivity day = Robolectric.buildActivity(MainActivity.class).setup().get();
+        assertTrue(isLight(background(day)));
+        assertEquals(Ui.LOGO_ORANGE, Ui.ACCENT);
+
+        RuntimeEnvironment.setQualifiers("+night");
+        MainActivity night = Robolectric.buildActivity(MainActivity.class).setup().get();
+        assertFalse(isLight(background(night)));
+
+        // Picking Light in Settings wins over the phone's dark theme.
+        ActivityController<SettingsActivity> settings = Robolectric.buildActivity(SettingsActivity.class).setup();
+        android.view.View root = settings.get().getWindow().getDecorView();
+        assertTrue(allText(root).contains("Theme | System default"));
+        settingsRow(root, "Theme").performClick();
+        android.widget.ListView list = ((android.app.AlertDialog) org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()).getListView();
+        assertEquals("the current choice is checked", 0, list.getCheckedItemPosition());
+        list.performItemClick(list.getChildAt(1), 1, 1);  // Light
+        ShadowLooper.idleMainLooper();
+        assertEquals(Prefs.THEME_LIGHT, prefs().theme);
+        assertTrue("Settings redraws in the new colors", isLight(background(settings.get())));
+
+        // The home screen behind Settings redraws when you go back to it.
+        ActivityController<MainActivity> home = Robolectric.buildActivity(MainActivity.class).setup();
+        p = prefs();
+        p.theme = Prefs.THEME_DARK;
+        p.save(RuntimeEnvironment.application);
+        home.pause().resume();
+        ShadowLooper.idleMainLooper();
+        assertFalse(isLight(background(home.get())));
+    }
+
+    @Test
+    public void statusColorsKeepTheirHueAndStayReadableInLightMode() {
+        Prefs p = prefs();
+        p.dynamicColors = false;
+        p.theme = Prefs.THEME_DARK;
+        p.save(RuntimeEnvironment.application);
+        Robolectric.buildActivity(MainActivity.class).setup();
+        int darkRing = Ui.colorFor(0.9f);
+        assertEquals(Ui.AMBER, Ui.statusText(Ui.AMBER));
+
+        p.theme = Prefs.THEME_LIGHT;
+        p.save(RuntimeEnvironment.application);
+        Robolectric.buildActivity(MainActivity.class).setup();
+        assertEquals("the countdown's colors never change", darkRing, Ui.colorFor(0.9f));
+        for (int c : new int[]{Ui.GREEN, Ui.AMBER, Ui.RED}) {
+            int text = Ui.statusText(c);
+            float[] a = new float[3], b = new float[3];
+            android.graphics.Color.colorToHSV(c, a);
+            android.graphics.Color.colorToHSV(text, b);
+            assertEquals("same hue", a[0], b[0], 2f);
+            assertTrue("readable: " + contrast(text, Ui.BG), contrast(text, Ui.BG) >= 4.5);
+        }
+    }
+
+    @Test
+    public void dynamicColorsAreOnByDefaultWhereAndroidHasThem() {
+        RuntimeEnvironment.setQualifiers("+notnight");
+        ActivityController<SettingsActivity> settings = Robolectric.buildActivity(SettingsActivity.class).setup();
+        android.view.View root = settings.get().getWindow().getDecorView();
+        if (android.os.Build.VERSION.SDK_INT < 31) {
+            assertNull("no Material You before Android 12", find(root, "Dynamic colors"));
+            assertEquals(Ui.LOGO_ORANGE, Ui.ACCENT);
+            return;
+        }
+        assertEquals(RuntimeEnvironment.application.getColor(android.R.color.system_accent1_600), Ui.ACCENT);
+        assertEquals(RuntimeEnvironment.application.getColor(android.R.color.system_neutral1_10), background(settings.get()));
+        settingsRow(root, "Dynamic colors").performClick();
+        ShadowLooper.idleMainLooper();
+        assertFalse(prefs().dynamicColors);
+        assertEquals(Ui.LOGO_ORANGE, Ui.ACCENT);
+        assertEquals(Ui.BG, background(settings.get()));
+    }
+
     @Test
     public void runsOnTheAndroidVersionsItClaims() {
         // Guards the two-version setup: the class runs once on 7.1 (API 25) and once on Android 17.

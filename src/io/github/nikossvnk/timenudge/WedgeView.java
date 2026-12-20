@@ -2,7 +2,6 @@ package io.github.nikossvnk.timenudge;
 
 import android.content.Context;
 import android.graphics.Canvas;
-import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.view.View;
@@ -19,7 +18,7 @@ public class WedgeView extends View {
 
     public WedgeView(Context c) {
         super(c);
-        track.setColor(Color.argb(40, 255, 255, 255));
+        track.setColor(Ui.TRACK);
         ring.setStyle(Paint.Style.STROKE);
     }
 

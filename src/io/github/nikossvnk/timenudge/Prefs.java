@@ -6,7 +6,7 @@ import android.content.SharedPreferences;
 /**
  * The user's settings, kept next to the presets and history in {@link Store}'s SharedPreferences.
  * The defaults are how the app behaved before it had settings. The timer reads them when it starts,
- * so changes apply from the next timer.
+ * so changes apply from the next timer; the appearance applies at once (Ui.apply).
  */
 final class Prefs {
     static final int[] DEFAULT_QUICK = {5, 10, 15, 20, 30};
@@ -16,6 +16,8 @@ final class Prefs {
     static final int[] AUTO_END_MINUTES = {10, 15, 30, 60, 120};
     /** {@link #alarmSound} for no alarm sound. Null means the phone's default alarm sound. */
     static final String NO_SOUND = "";
+    /** {@link #theme}: follow the phone's dark theme setting, or always light or dark. */
+    static final int THEME_SYSTEM = 0, THEME_LIGHT = 1, THEME_DARK = 2;
 
     private static final String KEY_VOICE = "voice";
     private static final String KEY_VIBRATE = "vibrate";
@@ -25,6 +27,8 @@ final class Prefs {
     private static final String KEY_OVERTIME_VOICE = "overtime_voice";
     private static final String KEY_AUTO_END_MINUTES = "auto_end_minutes";
     private static final String KEY_QUICK = "quick";
+    private static final String KEY_THEME = "theme";
+    private static final String KEY_DYNAMIC_COLORS = "dynamic_colors";
 
     /** Says the time left at each checkpoint. Beeps and vibration don't depend on it. */
     boolean voice = true;
@@ -41,6 +45,10 @@ final class Prefs {
     int autoEndMinutes = 30;
     /** The quick-pick buttons under the minutes field. */
     int[] quick = DEFAULT_QUICK;
+    /** Light or dark: {@link #THEME_SYSTEM}, {@link #THEME_LIGHT} or {@link #THEME_DARK}. */
+    int theme = THEME_SYSTEM;
+    /** Colors from the phone's palette (Material You). Only exists on Android 12+. */
+    boolean dynamicColors = true;
 
     static Prefs load(Context c) {
         SharedPreferences p = Store.prefs(c);
@@ -54,6 +62,8 @@ final class Prefs {
         s.autoEndMinutes = p.getInt(KEY_AUTO_END_MINUTES, s.autoEndMinutes);
         int[] quick = parseQuick(p.getString(KEY_QUICK, ""));
         if (quick != null) s.quick = quick;
+        s.theme = p.getInt(KEY_THEME, s.theme);
+        s.dynamicColors = p.getBoolean(KEY_DYNAMIC_COLORS, s.dynamicColors);
         return s;
     }
 
@@ -65,7 +75,9 @@ final class Prefs {
                 .putInt(KEY_ALARM_MINUTES, alarmMinutes)
                 .putBoolean(KEY_OVERTIME_VOICE, overtimeVoice)
                 .putInt(KEY_AUTO_END_MINUTES, autoEndMinutes)
-                .putString(KEY_QUICK, quickText(quick));
+                .putString(KEY_QUICK, quickText(quick))
+                .putInt(KEY_THEME, theme)
+                .putBoolean(KEY_DYNAMIC_COLORS, dynamicColors);
         if (alarmSound == null) e.remove(KEY_ALARM_SOUND); else e.putString(KEY_ALARM_SOUND, alarmSound);
         e.apply();
     }
