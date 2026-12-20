@@ -1,0 +1,2 @@
+* Light and dark themes: follows the phone's dark theme setting by default, or pick Light or Dark in Settings.
+* Material You on Android 12 and up: the app takes its colors from your wallpaper (can be turned off in Settings). The countdown's yellow, orange and red stay the same.

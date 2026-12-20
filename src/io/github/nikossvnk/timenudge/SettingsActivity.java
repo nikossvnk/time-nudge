@@ -26,11 +26,16 @@ public class SettingsActivity extends Activity {
     /** The phone's default alarm sound, as the sound picker names it. */
     private static final Uri DEFAULT_ALARM = android.provider.Settings.System.DEFAULT_ALARM_ALERT_URI;
 
+    private static final String[] THEME_NAMES = {"System default", "Light", "Dark"};
+
     private Prefs prefs;
     private LinearLayout col;
+    /** The look the screen was built with (Ui.look). */
+    private int look;
 
     @Override
     protected void onCreate(Bundle state) {
+        look = Ui.apply(this);
         super.onCreate(state);
         prefs = Prefs.load(this);
         int pad = Ui.dp(this, 20);
@@ -43,6 +48,18 @@ public class SettingsActivity extends Activity {
         render();
         Ui.keepClearOfSystemBars(scroll);
         setContentView(scroll);
+        Ui.paintBars(this);
+    }
+
+    /** Builds the screen again in the new colors once the appearance changed (here, or the phone's). */
+    private void restyleIfChanged() {
+        if (Ui.look(this) != look) recreate();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        restyleIfChanged();
     }
 
     /** Builds the page from the current settings (again after each change, to show the new values). */
@@ -139,7 +156,24 @@ public class SettingsActivity extends Activity {
                     }
                 });
 
-        TextView note = Ui.text(this, "Changes apply from the next timer you start.", 14, Ui.MUTED);
+        header("Appearance");
+        value("Theme", null, THEME_NAMES[prefs.theme], new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                chooseTheme();
+            }
+        });
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            toggle("Dynamic colors", "Takes the app's colors from your wallpaper and the phone's theme.",
+                    prefs.dynamicColors, new Toggle() {
+                        @Override
+                        public void set(boolean on) {
+                            prefs.dynamicColors = on;
+                        }
+                    });
+        }
+
+        TextView note = Ui.text(this, "Sound and announcement changes apply from the next timer you start.", 14, Ui.MUTED);
         note.setPadding(0, Ui.dp(this, 28), 0, 0);
         col.addView(note);
     }
@@ -191,6 +225,7 @@ public class SettingsActivity extends Activity {
                 sw.toggle();
                 toggle.set(sw.isChecked());
                 prefs.save(SettingsActivity.this);
+                restyleIfChanged();
             }
         });
     }
@@ -219,6 +254,23 @@ public class SettingsActivity extends Activity {
                         prefs.save(SettingsActivity.this);
                         d.dismiss();
                         render();
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void chooseTheme() {
+        new AlertDialog.Builder(this)
+                .setTitle("Theme")
+                .setSingleChoiceItems(THEME_NAMES, prefs.theme, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int which) {
+                        prefs.theme = which;
+                        prefs.save(SettingsActivity.this);
+                        d.dismiss();
+                        render();
+                        restyleIfChanged();
                     }
                 })
                 .setNegativeButton("Cancel", null)

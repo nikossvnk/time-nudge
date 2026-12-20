@@ -31,6 +31,9 @@ and later; it was built for an old phone that stays at home.
 - **Settings** (the gear on the home screen) can turn off the voice, vibration, rising volume or
   overtime reminders, and change the alarm sound, how long it rings (1–10 min), when an unattended
   run ends (10–120 min over) and the quick-pick buttons. The numbers above are the defaults.
+- Light and dark themes: follows the phone's dark theme setting, or pick Light or Dark in
+  **Settings**. On Android 12+ the app takes its colors from the phone's palette (Material You),
+  unless **Dynamic colors** is off. The countdown's yellow, orange and red never change.
 
 ## Build
 No Gradle needed. On Ubuntu (24.04 or 26.04):

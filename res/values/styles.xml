@@ -1,7 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- The logo's orange (Ui.ACCENT) for text fields, cursors and dialog buttons instead of the default teal. -->
-    <style name="AppTheme" parent="@android:style/Theme.Material.NoActionBar">
+    <!-- Ui.apply picks one of these per screen (by name), with the palette to match. The logo's
+         orange (Ui.LOGO_ORANGE) colors text fields, cursors, switches and dialog buttons. -->
+    <style name="AppThemeDark" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:colorAccent">#FF6128</item>
+        <item name="android:windowBackground">#121212</item>
     </style>
+    <style name="AppThemeLight" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#FF6128</item>
+        <item name="android:windowBackground">#F7F7F7</item>
+    </style>
+    <!-- The window shown while the app starts: follows the phone's dark theme (values-night). -->
+    <style name="AppTheme" parent="AppThemeLight" />
 </resources>
